@@ -102,8 +102,10 @@ func (c *Coordinator) Start(ctx context.Context) error {
 	if c.cfg.SNIAddress != "" {
 		c.sniClient = sni.NewClient(c.cfg.SNIAddress)
 		if err := c.sniClient.Connect(); err != nil {
+			c.setPollError(err)
 			log.Printf("SNI not connected yet; retrying in polling loop: %v", err)
 		} else {
+			c.setPollError(nil)
 			log.Printf("SNI connected to %s", c.sniClient.AttachedDevice())
 		}
 	}
@@ -143,7 +145,7 @@ func (c *Coordinator) Status() (sniStatus, wsStatus string) {
 			sniStatus = "Connected"
 		}
 	} else if pollErr != nil {
-		sniStatus = "Disconnected (Retrying...)"
+		sniStatus = fmt.Sprintf("Disconnected (Retrying): %v", pollErr)
 	} else if c.cfg != nil && c.cfg.SNIAddress != "" {
 		sniStatus = fmt.Sprintf("Connecting to %s...", c.cfg.SNIAddress)
 	} else {
@@ -298,16 +300,24 @@ func (c *Coordinator) runLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			if err := c.pollOnce(); err != nil {
+				c.setPollError(err)
 				// Only log the error if it's different from the last one to avoid spamming the logs.
 				if lastPollErr == nil || lastPollErr.Error() != err.Error() {
 					log.Printf("SNI connection error: %v", err)
 					lastPollErr = err
 				}
 			} else {
+				c.setPollError(nil)
 				lastPollErr = nil
 			}
 		}
 	}
+}
+
+func (c *Coordinator) setPollError(err error) {
+	c.mu.Lock()
+	c.pollError = err
+	c.mu.Unlock()
 }
 
 func (c *Coordinator) pollOnce() error {
@@ -325,14 +335,10 @@ func (c *Coordinator) pollOnce() error {
 	}
 	if !c.sniClient.IsConnected() {
 		if err := c.sniClient.Connect(); err != nil {
-			c.mu.Lock()
-			c.pollError = err
-			c.mu.Unlock()
+			c.setPollError(err)
 			return err
 		}
-		c.mu.Lock()
-		c.pollError = nil
-		c.mu.Unlock()
+		c.setPollError(nil)
 		log.Printf("SNI connected to %s", c.sniClient.AttachedDevice())
 	}
 	if c.server.ConnectedClients() == 0 {
@@ -359,12 +365,12 @@ func (c *Coordinator) pollOnce() error {
 		}
 		matched, err := tracker.Evaluate(def.Autostart, c.sniClient)
 		if err != nil {
-			c.pollError = err
+			c.setPollError(err)
 			return err
 		}
 		if matched {
 			if err := c.dispatchAction("start"); err != nil {
-				c.pollError = err
+				c.setPollError(err)
 				return err
 			}
 			c.mu.Lock()
@@ -398,7 +404,7 @@ func (c *Coordinator) pollOnce() error {
 				log.Printf("LiveSplit current split %q has no matching definition", currentSplitName)
 			}
 			if err := c.dispatchAction("skip"); err != nil {
-				c.pollError = err
+				c.setPollError(err)
 				return err
 			}
 			c.mu.Lock()
@@ -415,12 +421,12 @@ func (c *Coordinator) pollOnce() error {
 	}
 	matched, err := engine.Evaluate(&def.Definitions[splitIndex], c.sniClient)
 	if err != nil {
-		c.pollError = err
+		c.setPollError(err)
 		return err
 	}
 	if matched {
 		if err := c.dispatchAction("split"); err != nil {
-			c.pollError = err
+			c.setPollError(err)
 			return err
 		}
 		c.mu.Lock()

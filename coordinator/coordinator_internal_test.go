@@ -264,8 +264,16 @@ func TestCoordinatorStatus(t *testing.T) {
 	c.mu.Unlock()
 
 	sniStatus, _ = c.Status()
-	if sniStatus != "Disconnected (Retrying...)" {
-		t.Fatalf("sniStatus with pollError = %q, want %q", sniStatus, "Disconnected (Retrying...)")
+	if sniStatus != "Disconnected (Retrying): connection refused" {
+		t.Fatalf("sniStatus with pollError = %q, want descriptive retry error", sniStatus)
+	}
+
+	c.mu.Lock()
+	c.pollError = errors.New("no SNES devices discovered")
+	c.mu.Unlock()
+	sniStatus, _ = c.Status()
+	if sniStatus != "Disconnected (Retrying): no SNES devices discovered" {
+		t.Fatalf("sniStatus after changed pollError = %q", sniStatus)
 	}
 
 	// Status with empty SNI address
