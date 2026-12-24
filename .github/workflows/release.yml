@@ -101,7 +101,7 @@ jobs:
             "GotoSplitter-${VERSION}-macos-universal.pkg"
           echo "ASSET=GotoSplitter-${VERSION}-macos-universal.pkg" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: gotosplitter-${{ matrix.target }}
           path: ${{ env.ASSET }}
