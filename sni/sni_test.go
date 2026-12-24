@@ -64,3 +64,20 @@ func TestReadMemoryDisconnectsAfterResponseFailure(t *testing.T) {
 		t.Fatalf("read after reconnect = % X, %v; want 02", data, err)
 	}
 }
+
+func TestCheckEventsReturnsMemoryReadError(t *testing.T) {
+	client := NewClient("")
+
+	events, err := client.CheckEvents([]EventDefinition{{
+		Name:    "unavailable event",
+		Address: 0x0998,
+		Value:   []byte{0x01},
+		Action:  "split",
+	}})
+	if err == nil {
+		t.Fatal("expected CheckEvents to report the memory read failure")
+	}
+	if len(events) != 0 {
+		t.Fatalf("CheckEvents returned events %v, want none", events)
+	}
+}

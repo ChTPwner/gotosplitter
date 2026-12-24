@@ -97,6 +97,7 @@ type StatusIndicator struct {
 	label     *widget.Label
 	container *fyne.Container
 	mu        sync.RWMutex
+	renderMu  sync.Mutex
 	state     StatusState
 	text      string
 	color     color.Color
@@ -158,6 +159,13 @@ func (s *StatusIndicator) SetStateAndColor(state StatusState, text string, col c
 	s.mu.Unlock()
 
 	updateUI := func() {
+		s.renderMu.Lock()
+		defer s.renderMu.Unlock()
+
+		s.mu.RLock()
+		text, col := s.text, s.color
+		s.mu.RUnlock()
+
 		s.circle.FillColor = col
 		s.circle.Refresh()
 		s.label.SetText(text)
