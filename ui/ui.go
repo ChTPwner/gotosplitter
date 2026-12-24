@@ -54,7 +54,7 @@ func ShowStartupError(ctx context.Context, startupErr error) error {
 	go func() {
 		select {
 		case <-ctx.Done():
-			a.Quit()
+			fyne.Do(a.Quit)
 		case <-closed:
 		}
 	}()
@@ -310,7 +310,7 @@ func RunUI(ctx context.Context, cfg *config.Config, startupErr error, onDefiniti
 	go func() {
 		select {
 		case <-ctx.Done():
-			a.Quit()
+			fyne.Do(a.Quit)
 		case <-closed:
 		}
 	}()

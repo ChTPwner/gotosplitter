@@ -1,0 +1,8 @@
+[Details]
+Name = "GotoSplitter"
+ID = "com.chtpwner.gotosplitter"
+Version = "1.0.0"
+Build = 1
+
+[Migrations]
+fyneDo = true
