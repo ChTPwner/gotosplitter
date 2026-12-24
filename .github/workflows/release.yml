@@ -1,0 +1,129 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FYNE_TOOLS_VERSION: v1.7.5
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Install Fyne system dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+          - os: windows-latest
+            target: windows
+          - os: macos-latest
+            target: darwin
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install Fyne system dependencies
+        if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev
+
+      - name: Install Fyne CLI
+        run: go install fyne.io/tools/cmd/fyne@${FYNE_TOOLS_VERSION}
+
+      # Tags like v1.2.3 (or v1.2.3-rc1) become version 1.2.3; other refs keep FyneApp.toml's version.
+      - name: Stamp version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            VERSION="${VERSION%%-*}"
+            perl -pi -e "s/^Version = .*/Version = \"$VERSION\"/" FyneApp.toml
+          fi
+          perl -pi -e "s/^Build = .*/Build = $GITHUB_RUN_NUMBER/" FyneApp.toml
+          VERSION=$(perl -ne 'print $1 if /^Version = "(.*)"/' FyneApp.toml)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cat FyneApp.toml
+
+      - name: Build Linux binary
+        if: matrix.target == 'linux'
+        run: |
+          fyne build --os linux --release -o GotoSplitter
+          tar -czf "GotoSplitter-${VERSION}-linux-amd64.tar.gz" GotoSplitter
+          echo "ASSET=GotoSplitter-${VERSION}-linux-amd64.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Build Windows executable
+        if: matrix.target == 'windows'
+        run: |
+          gcc --version
+          fyne package --os windows --release
+          mv GotoSplitter.exe "GotoSplitter-${VERSION}-windows-amd64.exe"
+          echo "ASSET=GotoSplitter-${VERSION}-windows-amd64.exe" >> "$GITHUB_ENV"
+
+      # fyne package --release produces a universal (arm64 + x86_64) app bundle on macOS.
+      - name: Build macOS pkg
+        if: matrix.target == 'darwin'
+        run: |
+          fyne package --os darwin --release
+          xattr -cr GotoSplitter.app
+          codesign --force --deep --sign - GotoSplitter.app
+          lipo -info GotoSplitter.app/Contents/MacOS/*
+          pkgbuild \
+            --component GotoSplitter.app \
+            --install-location /Applications \
+            --identifier com.chtpwner.gotosplitter \
+            --version "$VERSION" \
+            "GotoSplitter-${VERSION}-macos-universal.pkg"
+          echo "ASSET=GotoSplitter-${VERSION}-macos-universal.pkg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: gotosplitter-${{ matrix.target }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          PRERELEASE=""
+          [[ "$GITHUB_REF_NAME" == *-* ]] && PRERELEASE="--prerelease"
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "GotoSplitter $GITHUB_REF_NAME" \
+            --generate-notes $PRERELEASE

@@ -1,4 +1,5 @@
 [Details]
+Icon = "Icon.png"
 Name = "GotoSplitter"
 ID = "com.chtpwner.gotosplitter"
 Version = "1.0.0"
