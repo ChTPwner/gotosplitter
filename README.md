@@ -30,3 +30,5 @@ LiveSplit One does not expose game or category metadata through its WebSocket pr
 Run `go run .` to start GotoSplitter and open its settings window. The application starts its LiveSplit One WebSocket server at `ws://localhost:16834` and connects to SNI at `ws://127.0.0.1:23074` by default.
 
 Set `GOTOSPLITTER_DEBUG=1` to print evaluator memory-monitoring diagnostics in the terminal. Each normalized memory address is logged once per process.
+
+If SNI disconnects, GotoSplitter reconnects on a subsequent poll. For Super Metroid autostart, connect LiveSplit One before starting a new game: the definition first waits for WRAM `0x0998 == 0x02`, then for `0x0DE2 == 0x0C`. The debug output shows the first observed value for each step; the SNI request uses the corresponding QUsb2Snes WRAM address (for example, `0xF50998`).

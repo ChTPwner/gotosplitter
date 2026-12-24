@@ -218,6 +218,23 @@ func TestResetRunStateClearsTracking(t *testing.T) {
 	}
 }
 
+func TestHandleRunStateResetsTrackingWhenTimerIsNotRunning(t *testing.T) {
+	c := &Coordinator{
+		trackers:           engine.NewNextTracker(),
+		runStarted:         true,
+		splitIndex:         3,
+		currentSplitName:   "Landing Site",
+		unmatchedSplitName: "unknown split",
+	}
+
+	c.handleRunState(false)
+
+	if c.runStarted || c.splitIndex != 0 || c.currentSplitName != "" || c.unmatchedSplitName != "" {
+		t.Fatalf("tracking state not reset: started=%t index=%d split=%q unmatched=%q",
+			c.runStarted, c.splitIndex, c.currentSplitName, c.unmatchedSplitName)
+	}
+}
+
 func TestResetTimerFailurePreservesTrackingState(t *testing.T) {
 	server := livesplit.NewServer("127.0.0.1:0", nil)
 	if err := server.Start(); err != nil {

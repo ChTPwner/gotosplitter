@@ -14,7 +14,10 @@ import (
 	"goto_splitter/sni"
 )
 
-const defaultPollInterval = 50 * time.Millisecond
+const (
+	defaultPollInterval   = 50 * time.Millisecond
+	runStateCheckInterval = 5 * time.Second
+)
 
 // Coordinator is the system runtime that wires together the LiveSplit server,
 // the SNI bridge, and the split evaluator.
@@ -91,6 +94,7 @@ func (c *Coordinator) Start(ctx context.Context) error {
 				c.resetRunState()
 			}
 		})
+		c.server.SetRunStateCallback(c.handleRunState)
 		c.server.SetErrorCallback(func(err error) {
 			log.Printf("LiveSplit One protocol: %v", err)
 		})
@@ -292,12 +296,20 @@ func (c *Coordinator) SetGameDefinition(folder, filename string) error {
 func (c *Coordinator) runLoop(ctx context.Context) {
 	ticker := time.NewTicker(c.pollInterval)
 	defer ticker.Stop()
+	runStateTicker := time.NewTicker(runStateCheckInterval)
+	defer runStateTicker.Stop()
 
 	var lastPollErr error
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-runStateTicker.C:
+			if c.server != nil && c.server.ConnectedClients() > 0 {
+				if err := c.server.RequestRunState(); err != nil {
+					log.Printf("LiveSplit One state check: %v", err)
+				}
+			}
 		case <-ticker.C:
 			if err := c.pollOnce(); err != nil {
 				c.setPollError(err)
@@ -441,6 +453,13 @@ func (c *Coordinator) hasActiveRun() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.runStarted || c.splitIndex > 0
+}
+
+func (c *Coordinator) handleRunState(running bool) {
+	if !running && c.hasActiveRun() {
+		c.resetRunState()
+		log.Printf("LiveSplit timer is not running; reset autosplitter state")
+	}
 }
 
 func (c *Coordinator) resetRunState() {

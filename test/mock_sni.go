@@ -128,6 +128,16 @@ func (m *MockSNI) Stop() {
 	}
 }
 
+// DropConnections simulates a bridge disconnect without stopping the server.
+func (m *MockSNI) DropConnections() {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	for conn := range m.connections {
+		_ = conn.Close()
+		delete(m.connections, conn)
+	}
+}
+
 // SetByte sets a single byte at the normalized memory address
 func (m *MockSNI) SetByte(addr uint32, val byte) {
 	m.mutex.Lock()
