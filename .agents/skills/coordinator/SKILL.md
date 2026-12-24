@@ -58,6 +58,7 @@ graph TD
 4. **Thread Safety & State Management**:
    - Protect shared mutable state with `sync.RWMutex` or `sync/atomic`.
    - Ensure channel sends never block the main loop indefinitely (use buffered channels or non-blocking `select` where appropriate).
+   - Keep the latest SNI connection/poll error synchronized with the coordinator status state. The UI must expose the current error (for example, `Disconnected (Retrying): no SNES devices discovered`) instead of a generic retry label. Clear the stored error after a successful connection or poll and update it whenever a later connection or memory operation fails.
 
 5. **Graceful Startup & Shutdown Sequences**:
    - Intercept OS signals (`SIGINT`, `SIGTERM`).

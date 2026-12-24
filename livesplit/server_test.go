@@ -151,6 +151,52 @@ func TestRequestCurrentSplitNameReportsNoActiveTimer(t *testing.T) {
 	}
 }
 
+func TestRequestRunStateReportsStateWithoutFetchingSegment(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		state   string
+		running bool
+	}{
+		{name: "running", state: "Running", running: true},
+		{name: "not running", state: "NotRunning"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			server, conn := startTestServer(t)
+			stateUpdates := make(chan bool, 1)
+			server.SetRunStateCallback(func(running bool) {
+				stateUpdates <- running
+			})
+
+			if err := server.RequestRunState(); err != nil {
+				t.Fatalf("request run state: %v", err)
+			}
+			command := readCommand(t, conn)
+			if command["command"] != "getCurrentState" {
+				t.Fatalf("state command = %#v, want getCurrentState", command)
+			}
+			if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"success":{"state":"`+testCase.state+`"}}`)); err != nil {
+				t.Fatalf("write timer state: %v", err)
+			}
+
+			select {
+			case running := <-stateUpdates:
+				if running != testCase.running {
+					t.Fatalf("running = %t, want %t", running, testCase.running)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("timed out waiting for run-state callback")
+			}
+
+			if err := conn.SetReadDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+				t.Fatalf("set read deadline: %v", err)
+			}
+			if _, _, err := conn.ReadMessage(); err == nil {
+				t.Fatal("requested a segment name during a run-state check")
+			}
+		})
+	}
+}
+
 func TestRequestCurrentSplitNameRequiresConnectedClient(t *testing.T) {
 	server := NewServer("127.0.0.1:0", nil)
 	if err := server.Start(); err != nil {
