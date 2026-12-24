@@ -45,9 +45,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+      # Go < 1.24 binaries lack LC_UUID and are killed by dyld on recent macOS runners.
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version: stable
 
       - name: Install Fyne system dependencies
         if: matrix.target == 'linux'
