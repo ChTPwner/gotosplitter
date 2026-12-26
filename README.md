@@ -25,8 +25,16 @@ Use the **Browse** or **Use folder** controls to change the folder, then choose 
 
 LiveSplit One does not expose game or category metadata through its WebSocket protocol, so choose the game definition in GotoSplitter. When no ordered event file is selected, GotoSplitter queries the timer state and current segment name using the supported `getCurrentState` and `getSegmentName` commands. The **Reset timer** control asks whether to save the attempt, discard it, or cancel; cancel sends no reset.
 
+## Run lifecycle
+
+- **Before a run:** GotoSplitter waits for a LiveSplit One client and connects to SNI. It checks the active definition at 50 ms intervals. If the definition has an `autostart` condition, it starts the timer when that condition matches (including any sequential `next` conditions). Without `autostart`, start the timer manually.
+- **During a run:** GotoSplitter evaluates the current split's memory condition and sends a split action when it matches, then moves on to the next definition. With an ordered event file configured, it follows definition order; otherwise it reads LiveSplit One's current segment name and matches it to a definition. If a segment has no matching definition, it sends LiveSplit's skip action.
+- **After a run:** When LiveSplit One reports that the timer is no longer running, GotoSplitter clears its split and condition-sequence progress so tracking can start fresh on the next attempt. Use **Reset timer** to reset explicitly; choose whether to save or discard the attempt, or cancel to leave it unchanged.
+
 ## Running
 
 Run `go run .` to start GotoSplitter and open its settings window. The application starts its LiveSplit One WebSocket server at `ws://localhost:16834` and connects to SNI at `ws://127.0.0.1:23074` by default.
 
 Set `GOTOSPLITTER_DEBUG=1` to print evaluator memory-monitoring diagnostics in the terminal. Each normalized memory address is logged once per process.
+
+If SNI disconnects, GotoSplitter reconnects on a subsequent poll. For Super Metroid autostart, connect LiveSplit One before starting a new game: the definition first waits for WRAM `0x0998 == 0x02`, then for `0x0DE2 == 0x0C`. The debug output shows the first observed value for each step; the SNI request uses the corresponding QUsb2Snes WRAM address (for example, `0xF50998`).

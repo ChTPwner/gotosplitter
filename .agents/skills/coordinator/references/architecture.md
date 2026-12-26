@@ -58,6 +58,7 @@ type SplitEngine interface {
    - Disconnect SNI WebSocket.
    - Persist application configuration to disk.
 3. **Data Races**: Always build and test with `go test -race ./...`. No shared state may be written without write lock or atomic primitives.
+4. **SNI Status Reporting**: Store the latest SNI connection or polling error behind the coordinator's status lock. When disconnected, format status with the current error, such as `Disconnected (Retrying): no SNES devices discovered`; clear the error after a successful connection or poll. Do not replace changing errors with a generic `Disconnected (Retrying...)` status.
 
 ## 4. LiveSplit One protocol boundary
 

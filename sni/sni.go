@@ -3,6 +3,7 @@ package sni
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -31,7 +32,7 @@ type SNI struct {
 	mu          sync.Mutex
 	attachedDev string
 	connected   bool
-	message string
+	message     string
 }
 
 // NewClient creates a new SNI client instance
@@ -131,13 +132,13 @@ func (s *SNI) ReadMemory(address uint32, length int) ([]byte, error) {
 	}
 
 	if err := s.sendRequestLocked(req); err != nil {
-		return nil, err
+		return nil, errors.Join(fmt.Errorf("send memory request failed: %w", err), s.closeLocked())
 	}
 
 	_ = s.conn.SetReadDeadline(time.Now().Add(1 * time.Second))
 	msgType, data, err := s.conn.ReadMessage()
 	if err != nil {
-		return nil, fmt.Errorf("read memory response failed: %w", err)
+		return nil, errors.Join(fmt.Errorf("read memory response failed: %w", err), s.closeLocked())
 	}
 
 	// If binary frame, return payload directly
@@ -165,7 +166,7 @@ func (s *SNI) ResetGame() error {
 		return fmt.Errorf("SNI client not connected")
 	}
 	if err := s.sendRequestLocked(Request{Opcode: "Reset", Space: "SNES"}); err != nil {
-		return fmt.Errorf("send SNI reset request: %w", err)
+		return errors.Join(fmt.Errorf("send SNI reset request: %w", err), s.closeLocked())
 	}
 	return nil
 }
@@ -184,15 +185,17 @@ func normalizeWRAMAddress(address uint32) uint32 {
 }
 
 // CheckEvents checks legacy event definitions
-func (s *SNI) CheckEvents(events []EventDefinition) []DetectedEvent {
+func (s *SNI) CheckEvents(events []EventDefinition) ([]DetectedEvent, error) {
 	var ret []DetectedEvent
+	var err error
 	for _, e := range events {
 		data, err := s.ReadMemory(e.Address, len(e.Value))
+		// if no error check if the data corresponds to the expected value
 		if err == nil && matches(data, e.Value) {
 			ret = append(ret, DetectedEvent{Action: e.Action})
 		}
 	}
-	return ret
+	return ret, err
 }
 
 // Close closes the WebSocket connection
@@ -204,6 +207,7 @@ func (s *SNI) Close() error {
 
 func (s *SNI) closeLocked() error {
 	s.connected = false
+	s.attachedDev = ""
 	if s.conn != nil {
 		err := s.conn.Close()
 		s.conn = nil

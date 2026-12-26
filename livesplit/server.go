@@ -48,6 +48,7 @@ type Server struct {
 	mu         sync.Mutex
 	onStatus   func(connected bool, count int)
 	onSplit    func(SplitStatus)
+	onRunState func(bool)
 	onError    func(error)
 	serveErr   chan error
 	started    bool
@@ -168,6 +169,13 @@ func (s *Server) SetSplitCallback(callback func(SplitStatus)) {
 	s.mu.Unlock()
 }
 
+// SetRunStateCallback sets the callback invoked after a timer-state query completes.
+func (s *Server) SetRunStateCallback(callback func(bool)) {
+	s.mu.Lock()
+	s.onRunState = callback
+	s.mu.Unlock()
+}
+
 // SetErrorCallback sets the callback used to report asynchronous protocol errors.
 func (s *Server) SetErrorCallback(callback func(error)) {
 	s.mu.Lock()
@@ -222,6 +230,58 @@ func (s *Server) RequestCurrentSplitName() error {
 		}
 		if callback != nil {
 			callback(status)
+		}
+	}()
+	return nil
+}
+
+// RequestRunState queries whether the timer is running without fetching its segment name.
+func (s *Server) RequestRunState() error {
+	s.mu.Lock()
+	if s.splitRequestPending {
+		s.mu.Unlock()
+		return nil
+	}
+	var client *ClientConnection
+	for connected := range s.clients {
+		client = connected
+		break
+	}
+	if client == nil {
+		s.mu.Unlock()
+		return errors.New("no LiveSplit One client connected")
+	}
+
+	s.splitRequestPending = true
+	s.splitRequestID++
+	requestID := s.splitRequestID
+	s.mu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*protocolTimeout)
+		defer cancel()
+		running, err := client.isRunning(ctx)
+
+		s.mu.Lock()
+		if s.splitRequestID != requestID || s.stopped {
+			s.mu.Unlock()
+			return
+		}
+		s.splitRequestPending = false
+		callback := s.onRunState
+		onError := s.onError
+		s.mu.Unlock()
+
+		if err != nil {
+			if onError != nil {
+				onError(err)
+			} else {
+				log.Printf("LiveSplit One state query failed: %v", err)
+			}
+			return
+		}
+		if callback != nil {
+			callback(running)
 		}
 	}()
 	return nil
@@ -376,35 +436,23 @@ func (c *ClientConnection) request(ctx context.Context, message []byte) (json.Ra
 }
 
 func (c *ClientConnection) currentSplit(ctx context.Context) (SplitStatus, error) {
-	message, err := encodeCommand(protocolCommand{Command: "getCurrentState"})
+	state, index, err := c.currentTimerState(ctx)
 	if err != nil {
 		return SplitStatus{}, err
 	}
-	response, err := c.request(ctx, message)
-	if err != nil {
-		return SplitStatus{}, err
-	}
-
-	var state struct {
-		State string `json:"state"`
-		Index *int   `json:"index"`
-	}
-	if err := json.Unmarshal(response, &state); err != nil {
-		return SplitStatus{}, fmt.Errorf("decode LiveSplit One current state: %w", err)
-	}
-	switch state.State {
+	switch state {
 	case "Running", "Paused":
-		if state.Index == nil {
+		if index == nil {
 			return SplitStatus{}, errors.New("LiveSplit One returned an active state without a split index")
 		}
 		message, err := encodeCommand(protocolCommand{
 			Command: "getSegmentName",
-			Index:   state.Index,
+			Index:   index,
 		})
 		if err != nil {
 			return SplitStatus{}, err
 		}
-		response, err = c.request(ctx, message)
+		response, err := c.request(ctx, message)
 		if err != nil {
 			return SplitStatus{}, err
 		}
@@ -417,8 +465,43 @@ func (c *ClientConnection) currentSplit(ctx context.Context) (SplitStatus, error
 	case "NotRunning", "Ended":
 		return SplitStatus{}, nil
 	default:
-		return SplitStatus{}, fmt.Errorf("LiveSplit One returned unknown timer state %q", state.State)
+		return SplitStatus{}, fmt.Errorf("LiveSplit One returned unknown timer state %q", state)
 	}
+}
+
+func (c *ClientConnection) isRunning(ctx context.Context) (bool, error) {
+	state, _, err := c.currentTimerState(ctx)
+	if err != nil {
+		return false, err
+	}
+	switch state {
+	case "Running", "Paused":
+		return true, nil
+	case "NotRunning", "Ended":
+		return false, nil
+	default:
+		return false, fmt.Errorf("LiveSplit One returned unknown timer state %q", state)
+	}
+}
+
+func (c *ClientConnection) currentTimerState(ctx context.Context) (string, *int, error) {
+	message, err := encodeCommand(protocolCommand{Command: "getCurrentState"})
+	if err != nil {
+		return "", nil, err
+	}
+	response, err := c.request(ctx, message)
+	if err != nil {
+		return "", nil, err
+	}
+
+	var state struct {
+		State string `json:"state"`
+		Index *int   `json:"index"`
+	}
+	if err := json.Unmarshal(response, &state); err != nil {
+		return "", nil, fmt.Errorf("decode LiveSplit One current state: %w", err)
+	}
+	return state.State, state.Index, nil
 }
 
 func (c *ClientConnection) readPump(server *Server) {

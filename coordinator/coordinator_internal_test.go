@@ -218,6 +218,23 @@ func TestResetRunStateClearsTracking(t *testing.T) {
 	}
 }
 
+func TestHandleRunStateResetsTrackingWhenTimerIsNotRunning(t *testing.T) {
+	c := &Coordinator{
+		trackers:           engine.NewNextTracker(),
+		runStarted:         true,
+		splitIndex:         3,
+		currentSplitName:   "Landing Site",
+		unmatchedSplitName: "unknown split",
+	}
+
+	c.handleRunState(false)
+
+	if c.runStarted || c.splitIndex != 0 || c.currentSplitName != "" || c.unmatchedSplitName != "" {
+		t.Fatalf("tracking state not reset: started=%t index=%d split=%q unmatched=%q",
+			c.runStarted, c.splitIndex, c.currentSplitName, c.unmatchedSplitName)
+	}
+}
+
 func TestResetTimerFailurePreservesTrackingState(t *testing.T) {
 	server := livesplit.NewServer("127.0.0.1:0", nil)
 	if err := server.Start(); err != nil {
@@ -264,8 +281,16 @@ func TestCoordinatorStatus(t *testing.T) {
 	c.mu.Unlock()
 
 	sniStatus, _ = c.Status()
-	if sniStatus != "Disconnected (Retrying...)" {
-		t.Fatalf("sniStatus with pollError = %q, want %q", sniStatus, "Disconnected (Retrying...)")
+	if sniStatus != "Disconnected (Retrying): connection refused" {
+		t.Fatalf("sniStatus with pollError = %q, want descriptive retry error", sniStatus)
+	}
+
+	c.mu.Lock()
+	c.pollError = errors.New("no SNES devices discovered")
+	c.mu.Unlock()
+	sniStatus, _ = c.Status()
+	if sniStatus != "Disconnected (Retrying): no SNES devices discovered" {
+		t.Fatalf("sniStatus after changed pollError = %q", sniStatus)
 	}
 
 	// Status with empty SNI address
