@@ -136,9 +136,9 @@ func (c *Coordinator) Status() (sniStatus, wsStatus string) {
 
 	// 1. SNI status
 	if c.sniClient != nil && c.sniClient.IsConnected() {
-		dev := c.sniClient.AttachedDevice()
-		if dev != "" {
-			sniStatus = fmt.Sprintf("Attached: %s", dev)
+		device := c.sniClient.AttachedDevice()
+		if device != "" {
+			sniStatus = fmt.Sprintf("Attached: %s", device)
 		} else {
 			sniStatus = "Connected"
 		}
