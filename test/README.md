@@ -58,6 +58,9 @@ The mock servers are designed to be used in integration tests where you want to:
 
 ## Running Tests
 
+GitHub Actions runs `go vet ./...` and `go test ./...` on every branch push.
+The hardware smoke test is opt-in and does not run in CI.
+
 ```bash
 go test -v -race ./test/...
 ```
