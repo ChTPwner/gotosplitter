@@ -53,7 +53,7 @@ Download the package for your platform from the [latest release](https://github.
 | Platform | File | How to install |
 | :--- | :--- | :--- |
 | Windows (x64) | `GotoSplitter-<version>-windows-amd64.exe` | No installer needed: save the file and double-click it. The executable is not code-signed, so if SmartScreen warns you, choose **More info → Run anyway**. |
-| macOS (Apple Silicon & Intel) | `GotoSplitter-<version>-macos-universal.pkg` | Open the package to install `GotoSplitter.app` into `/Applications`. The app is ad-hoc signed only: the first time you launch it, right-click it in Finder and choose **Open** (or allow it under **System Settings → Privacy & Security**). |
+| macOS (Apple Silicon & Intel) | `GotoSplitter-<version>-macos-universal.dmg` | Open the disk image, drag `GotoSplitter.app` to the **Applications** shortcut, then eject the disk image. The app is ad-hoc signed only: the first time you launch it, right-click it in Finder and choose **Open** (or allow it under **System Settings → Privacy & Security**). |
 | Linux (x64) | `GotoSplitter-<version>-linux-amd64.tar.gz` | Extract it with `tar -xzf GotoSplitter-<version>-linux-amd64.tar.gz` and run `./GotoSplitter`. |
 
 Packaged builds open their window without a terminal. Settings are stored in `$HOME/.config/gotosplitter/config.json` (`%USERPROFILE%\.config\gotosplitter\config.json` on Windows), and that same folder holds the log files from the five most recent sessions (`gotosplitter_<timestamp>.log`).
@@ -64,7 +64,7 @@ Start GotoSplitter (the installed app, or `go run .` from a source checkout) to 
 
 In LiveSplit One, open **Settings**, click **Connect** in **Network/Server Connection**, enter `ws://127.0.0.1:16834`, and click **OK**. Reconnect each time you restart GotoSplitter.
 
-Set `GOTOSPLITTER_DEBUG=1` to print evaluator memory-monitoring diagnostics in the terminal. Each normalized memory address is logged once per process. To see this output with the macOS package, launch the app from a terminal: `GOTOSPLITTER_DEBUG=1 /Applications/GotoSplitter.app/Contents/MacOS/goto_splitter`.
+Set `GOTOSPLITTER_DEBUG=1` to print evaluator memory-monitoring diagnostics in the terminal. Each normalized memory address is logged once per process. To see this output with the installed macOS app, launch it from a terminal: `GOTOSPLITTER_DEBUG=1 /Applications/GotoSplitter.app/Contents/MacOS/goto_splitter`.
 
 If SNI disconnects, GotoSplitter reconnects on a subsequent poll. For Super Metroid autostart, connect LiveSplit One before starting a new game: the definition first waits for WRAM `0x0998 == 0x02`, then for `0x0DE2 == 0x0C`. The debug output shows the first observed value for each step; the SNI request uses the corresponding QUsb2Snes WRAM address (for example, `0xF50998`).
 
