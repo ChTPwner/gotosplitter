@@ -2,24 +2,39 @@
 
 GotoSplitter connects an SNI/QUsb2Snes server to LiveSplit One and evaluates game definition files to trigger timer actions.
 
+## Requirements
+
+- **GotoSplitter on a desktop:** [Install a release build](#installing) for your platform, or see the source build requirements below. On Linux, you need an X11 or Wayland session and OpenGL support (on Debian/Ubuntu: `sudo apt install libgl1 libxkbcommon0`).
+- **A supported SNES device or emulator:** Run your game on a USB-connected SD2SNES/FXPAK Pro with USB2SNES-compatible firmware, or on an emulator supported by your bridge. Follow the bridge's setup instructions so it can detect your device or emulator.
+- **An SNI or QUsb2Snes bridge:** Install and start either [SNI](https://github.com/alttpo/sni) or [QUsb2Snes](https://github.com/Skarsnik/QUsb2snes/releases) and leave it running. GotoSplitter expects the bridge's USB2SNES WebSocket endpoint at `ws://127.0.0.1:23074`. If yours uses a different address, set `sni_address` in `config.json` or set `GOTOSPLITTER_SNI_ADDRESS`.
+- **A JSON definition for your game:** Before launching, copy a matching file from the [sample definitions](config/definitions/) or [Usb2Snes-Livesplit-Definitions](https://github.com/ChTPwner/Usb2Snes-Livesplit-Definitions) into `$HOME/.config/gotosplitter/` (`%USERPROFILE%\.config\gotosplitter\` on Windows). Create the folder if needed and make sure it's writable. Set `current_game_definition` in `config.json` to the copied filename, as shown in [Game definition settings](#game-definition-settings).
+- **LiveSplit One and a splits list:** Open [LiveSplit One](https://one.livesplit.org/) and load or create splits for your run. By default, the segment names must match the names in the definition exactly for GotoSplitter to trigger them. Leave TCP port `16834` free for GotoSplitter, then [connect LiveSplit One after launching](#running).
+
+### Building from source
+
+To use `go run .`, install [Go 1.22 or newer](https://go.dev/dl/) (use a current Go release on macOS) and the [Fyne build prerequisites](https://docs.fyne.io/started/quick/#prerequisites). Build with CGO enabled and the platform's C toolchain:
+
+- **Windows:** A MinGW-w64 compiler on your `PATH`, for example via MSYS2.
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`).
+- **Linux:** GCC, `pkg-config`, and the OpenGL, X11, Wayland, and xkbcommon development packages. On Debian/Ubuntu: `sudo apt install gcc pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev`.
+
 ## Game definition settings
 
 The settings file is stored at `$HOME/.config/gotosplitter/config.json`. Game definitions are configured with:
 
 - `game_definition_folder`: the folder containing JSON definition files. By default, this is the same directory as `config.json`.
-- `current_game_definition`: the selected JSON filename within that folder, not a full path.
+- `current_game_definition`: the selected JSON file's path relative to that folder, not an absolute path.
 - `event_file`: optional setting for the ordered-definition tracking path; it does not provide game or category metadata through LiveSplit One.
 
-For example:
+For example, if you copied `super_metroid.json` to the default folder, create or update `config.json` with:
 
 ```json
 {
-  "game_definition_folder": "/home/player/.config/gotosplitter",
   "current_game_definition": "super_metroid.json"
 }
 ```
 
-If `current_game_definition` is empty, GotoSplitter selects the first `.json` file alphabetically in the configured folder. The search is not recursive. Startup requires a viable definition: if the folder contains no JSON definitions, the selected file is missing, or the definition cannot be parsed, GotoSplitter displays the startup error in the UI, prints it in the terminal, and exits with a failure status. Correct the folder or filename in `config.json` and relaunch to recover.
+If `current_game_definition` is empty or the selected file is missing, GotoSplitter selects the first `.json` file alphabetically in the configured folder and its subfolders. Set the filename explicitly when using the default folder so GotoSplitter doesn't try to load `config.json` as a definition. If no valid definition is loaded, the settings window reports the error and autosplitting won't work until you select a valid definition.
 
 Use the **Browse** or **Use folder** controls to change the folder, then choose a filename from **Current game definition**. Changes are saved to `config.json` and the selected definition is applied immediately; changing the definition resets the current run tracking. Existing configurations using the old `game_definition` file path are migrated to the folder and filename settings when loaded.
 
@@ -39,7 +54,7 @@ Download the package for your platform from the [latest release](https://github.
 | :--- | :--- | :--- |
 | Windows (x64) | `GotoSplitter-<version>-windows-amd64.exe` | No installer needed: save the file and double-click it. The executable is not code-signed, so if SmartScreen warns you, choose **More info → Run anyway**. |
 | macOS (Apple Silicon & Intel) | `GotoSplitter-<version>-macos-universal.pkg` | Open the package to install `GotoSplitter.app` into `/Applications`. The app is ad-hoc signed only: the first time you launch it, right-click it in Finder and choose **Open** (or allow it under **System Settings → Privacy & Security**). |
-| Linux (x64) | `GotoSplitter-<version>-linux-amd64.tar.gz` | Extract it with `tar -xzf GotoSplitter-<version>-linux-amd64.tar.gz` and run `./GotoSplitter`. You need an X11 or Wayland desktop with OpenGL (on Debian/Ubuntu: `sudo apt install libgl1 libxkbcommon0`). |
+| Linux (x64) | `GotoSplitter-<version>-linux-amd64.tar.gz` | Extract it with `tar -xzf GotoSplitter-<version>-linux-amd64.tar.gz` and run `./GotoSplitter`. |
 
 Packaged builds open their window without a terminal. Settings are stored in `$HOME/.config/gotosplitter/config.json` (`%USERPROFILE%\.config\gotosplitter\config.json` on Windows), and that same folder holds the log files from the five most recent sessions (`gotosplitter_<timestamp>.log`).
 
@@ -47,10 +62,7 @@ Packaged builds open their window without a terminal. Settings are stored in `$H
 
 Start GotoSplitter (the installed app, or `go run .` from a source checkout) to open its settings window. The application starts its LiveSplit One WebSocket server at `ws://localhost:16834` and connects to SNI at `ws://127.0.0.1:23074` by default.
 
-To connect LiveSplit One via its websocker client, go to "Settings", click on "Connect" in the "Network/Server Connection" section and type: `ws://127.0.0.1:16834`. Then click OK.
-It has to be done everytime Gotosplitter is started or restarted, since the client does not connect automatically.
-
-To build from source, you need Go and the [Fyne prerequisites](https://docs.fyne.io/started/) (a C compiler, plus the OpenGL, X11 and Wayland development headers on Linux).
+In LiveSplit One, open **Settings**, click **Connect** in **Network/Server Connection**, enter `ws://127.0.0.1:16834`, and click **OK**. Reconnect each time you restart GotoSplitter.
 
 Set `GOTOSPLITTER_DEBUG=1` to print evaluator memory-monitoring diagnostics in the terminal. Each normalized memory address is logged once per process. To see this output with the macOS package, launch the app from a terminal: `GOTOSPLITTER_DEBUG=1 /Applications/GotoSplitter.app/Contents/MacOS/goto_splitter`.
 
