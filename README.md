@@ -42,7 +42,7 @@ LiveSplit One does not expose game or category metadata through its WebSocket pr
 
 ## Run lifecycle
 
-- **Before a run:** GotoSplitter waits for a LiveSplit One client and connects to SNI. It checks the active definition at 50 ms intervals. If the definition has an `autostart` condition, it starts the timer when that condition matches (including any sequential `next` conditions). Without `autostart`, start the timer manually.
+- **Before a run:** GotoSplitter waits for a LiveSplit One client and connects to SNI. It checks the active definition at 15 ms intervals. If the definition has an `autostart` condition, it starts the timer when that condition matches (including any sequential `next` conditions). Without `autostart`, start the timer manually.
 - **During a run:** GotoSplitter evaluates the current split's memory condition and sends a split action when it matches, then moves on to the next definition. With an ordered event file configured, it follows definition order; otherwise it reads LiveSplit One's current segment name and matches it to a definition. If a segment has no matching definition, it sends LiveSplit's skip action.
 - **After a run:** When LiveSplit One reports that the timer is no longer running, GotoSplitter clears its split and condition-sequence progress so tracking can start fresh on the next attempt. Use **Reset timer** to reset explicitly; choose whether to save or discard the attempt, or cancel to leave it unchanged.
 

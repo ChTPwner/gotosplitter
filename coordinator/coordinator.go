@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	defaultPollInterval   = 50 * time.Millisecond
+	defaultPollInterval   = 15 * time.Millisecond
 	runStateCheckInterval = 5 * time.Second
 )
 
